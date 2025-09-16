@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hash Calculator (local)</title>
+  <style>
+    :root { --bg:#0f172a; --card:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#22c55e; --primary:#3b82f6; }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial}
+    .wrap{max-width:1000px;margin:32px auto;padding:0 16px}
+    h1{margin:0 0 8px;font-size:28px}
+    .sub{color:var(--muted);margin-bottom:16px}
+    .card{background:#0b1220;border:1px solid #334155;border-radius:16px;padding:18px}
+    .grid{display:grid;gap:16px}
+    .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    @media (max-width:840px){.g3{grid-template-columns:1fr}}
+    label{display:block;font-size:13px;color:var(--muted);margin:4px 0 8px}
+    select,textarea,input[type="text"]{width:100%;border:1px solid #334155;background:#0b1220;color:var(--text);border-radius:10px;padding:10px 12px;outline:none}
+    .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:8px}
+    .radio{display:inline-flex;align-items:center;gap:8px;background:#0b1220;border:1px solid #334155;padding:8px 10px;border-radius:999px}
+    .btn{display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#22c55e,#16a34a);border:none;border-radius:999px;padding:12px 18px;color:#051b0c;font-weight:700;cursor:pointer}
+    .btn.secondary{background:linear-gradient(180deg,#3b82f6,#2563eb);color:white}
+    .input-group{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:stretch}
+    .copy-hash-result{width:100px;padding:0 !important}
+    .muted{color:var(--muted);font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Hash Calculator</h1>
+    <div class="sub">Calculate hashes using Bitcoin’s hash functions</div>
+
+    <div class="card">
+      <div class="grid g3">
+        <div>
+          <label for="input-encoding">Input Encoding</label>
+          <select id="input-encoding">
+            <option value="ascii">ASCII</option>
+            <option value="hex">HEX</option>
+            <option value="binary">BINARY</option>
+            <option value="base58">BASE58</option>
+            <option value="base58check">BASE58CHECK</option>
+            <option value="decimal">DECIMAL</option>
+          </select>
+          <div class="row">
+            <label class="radio"><input type="radio" name="input-endianness" value="big" checked> Big Endian</label>
+            <label class="radio"><input type="radio" name="input-endianness" value="little"> Little Endian</label>
+          </div>
+        </div>
+
+        <div>
+          <label for="hash-function">Hash Function</label>
+          <select id="hash-function">
+            <option value="none">NONE</option>
+            <option value="sha256">SHA256</option>
+            <option value="ripemd160">RIPEMD160</option>
+            <option value="sha256sha256">HASH256</option>
+            <option value="sha256ripemd160">HASH160</option>
+            <option value="sha512">SHA512</option>
+          </select>
+        </div>
+
+        <div>
+          <label for="output-encoding">Output Encoding</label>
+          <select id="output-encoding">
+            <option value="hex">HEX</option>
+            <option value="binary">BINARY</option>
+            <option value="ascii">ASCII</option>
+            <option value="base58">BASE58</option>
+            <option value="base58check">BASE58CHECK</option>
+            <option value="decimal">DECIMAL</option>
+          </select>
+          <div class="row">
+            <label class="radio"><input type="radio" name="output-endianness" value="big" checked> Big Endian</label>
+            <label class="radio"><input type="radio" name="output-endianness" value="little"> Little Endian</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:16px">
+        <div>
+          <label for="input-message">Input Message</label>
+          <textarea id="input-message" placeholder="Input Message"></textarea>
+        </div>
+      </div>
+
+      <div class="grid" style="place-items:center; margin-top:8px">
+        <button id="calculate-hash" class="btn">Calculate Hash</button>
+      </div>
+
+      <div class="grid" style="margin-top:12px">
+        <div>
+          <label for="message-digest">Message Digest</label>
+          <div class="input-group">
+            <input id="message-digest" type="text" readonly placeholder="Message Digest" />
+            <button id="copy-btn" class="btn secondary copy-hash-result" type="button">Copy</button>
+          </div>
+          <div id="hint" class="muted" style="margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMPORTANTE: usa la MISMA implementación que la web, pero en local -->
+  <script src="./bsv2.js"></script>
+
+  <script>
+    // Normaliza el texto del textarea para ASCII (como hacen muchas calculadoras online)
+    function getAsciiBytes(s){
+      // quita CR y newlines de final para evitar falsos positivos al pegar
+      s = s.replace(/\r/g, '').replace(/\n+$/,'');
+      const out = new Uint8Array(s.length);
+      for (let i=0;i<s.length;i++){
+        const c = s.charCodeAt(i);
+        if (c > 0x7F) throw new Error('Solo ASCII para esta opción.');
+        out[i] = c;
+      }
+      return out;
+    }
+
+    // Enlaza el botón tal y como hace la página original (misma firma de `hash(...)`)
+    document.getElementById('calculate-hash').addEventListener('click', function(){
+      const msg = document.getElementById('input-message').value;
+      const inputEnc  = document.getElementById('input-encoding').value;
+      const outputEnc = document.getElementById('output-encoding').value;
+      const hashFn    = document.getElementById('hash-function').value;
+      const inEndian  = document.querySelector('input[name="input-endianness"]:checked').value;
+      const outEndian = document.querySelector('input[name="output-endianness"]:checked').value;
+
+      if (!msg){ document.getElementById('message-digest').value = ''; return; }
+
+      try {
+        // Llama a la misma función global que usa el sitio original:
+        // hash(input, hashFn, inputEnc, outputEnc, inEndian, outEndian)
+        const digest = window.hash(
+          msg,
+          hashFn,
+          inputEnc,
+          outputEnc,
+          inEndian,
+          outEndian
+        );
+        document.getElementById('message-digest').value = digest || '';
+        document.getElementById('hint').textContent =
+          (hashFn==='none' ? 'No hashing. ' : '') +
+          `${inputEnc.toUpperCase()} → ${hashFn.toUpperCase()} → ${outputEnc.toUpperCase()} (${outEndian} endian).`;
+      } catch(e){
+        document.getElementById('message-digest').value = '';
+        document.getElementById('hint').textContent = 'Error: ' + (e && e.message ? e.message : e);
+      }
+    });
+
+    document.getElementById('copy-btn').addEventListener('click', async function(){
+      const el = document.getElementById('message-digest');
+      if (!el.value) return;
+      try {
+        if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(el.value);
+        else { el.removeAttribute('readonly'); el.select(); document.execCommand('copy'); el.setAttribute('readonly',''); }
+        const b=this; const t=b.textContent; b.textContent='Copied'; setTimeout(()=>b.textContent=t,1200);
+      } catch {}
+    });
+  </script>
+</body>
+</html>
